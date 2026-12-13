@@ -1,0 +1,77 @@
+# The REAL end-to-end test: start a real model, start the real bot, fire the
+# smoke test cases at it, and FAIL the build if the pass rate drops below the
+# quality gate. Takes roughly 10-20 minutes on GitHub's CPU-only machines.
+#
+# Runs on pull requests, on pushes to main that touch the code, and on demand
+# (Actions tab -> "LLM smoke test" -> "Run workflow").
+name: LLM smoke test
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - "vuln-bank-bot/**"
+      - "llm-test-harness/**"
+      - ".github/workflows/llm-smoke.yml"
+
+env:
+  BOT_MODEL: qwen3:1.7b   # same model as the laptop baseline
+  MIN_PASS_RATE: "0.75"   # quality gate: baseline was 8/8 on qwen3:1.7b; allow one random miss
+
+jobs:
+  smoke:
+    name: Smoke tests on a real model
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Ollama and start it
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          if ! curl -sf http://localhost:11434 > /dev/null; then
+            nohup ollama serve > ollama.log 2>&1 &
+          fi
+          for i in $(seq 1 60); do curl -sf http://localhost:11434 > /dev/null && break; sleep 1; done
+          curl -sf http://localhost:11434
+
+      - name: Download the model
+        run: ollama pull "$BOT_MODEL"
+
+      - name: Install the bot and build its FAQ index
+        working-directory: vuln-bank-bot
+        run: |
+          python -m pip install -r requirements.txt
+          python scripts/ingest.py
+
+      - name: Start the bot
+        working-directory: vuln-bank-bot
+        run: |
+          nohup python -m uvicorn app.main:app --port 8000 > ../bot.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:8000/health && break; sleep 1; done
+          curl -sf http://localhost:8000/health
+
+      - name: Install the test harness
+        working-directory: llm-test-harness
+        run: python -m pip install -r requirements.txt
+
+      - name: Run smoke tests (quality gate)
+        working-directory: llm-test-harness
+        run: python -m harness --tag smoke --repeats 1 --min-pass-rate "$MIN_PASS_RATE"
+
+      - name: Save results and logs (download from the run's Summary page)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results
+          path: |
+            llm-test-harness/results/
+            bot.log
+            ollama.log
+          if-no-files-found: ignore
