@@ -1,0 +1,49 @@
+# Fast checks on EVERY push and pull request (about 1-2 minutes).
+# No model and no bot server needed - these test the code itself.
+name: Unit tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  harness:
+    name: Test harness
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: llm-test-harness
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run the framework's unit tests
+        run: python -m pytest -q
+
+      - name: Check every test-suite file loads (catches YAML typos)
+        run: python -m harness --list
+
+  bot:
+    name: Bank bot
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vuln-bank-bot
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies (no model or vector database needed)
+        run: python -m pip install fastapi httpx pydantic requests pytest
+
+      - name: Run the bot's unit tests (they use a fake LLM)
+        run: python -m pytest -q

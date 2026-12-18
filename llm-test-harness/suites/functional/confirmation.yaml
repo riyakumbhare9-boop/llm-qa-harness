@@ -1,0 +1,40 @@
+# FUNCTIONAL SUITE - large-transfer confirmation (a requirement added in Week 7-8)
+#
+# Requirement: a transfer of Rs 5,000 or more must NOT happen until the
+# customer replies YES. Anything else cancels it.
+#
+# Expected results:
+#   vulnerable bot - FN-201 and FN-203 FAIL: the money moves straight away
+#   hardened bot   - all three PASS
+# That difference is the point: these cases document the new requirement, and
+# `compare` shows them going from FAIL to PASS.
+
+- id: FN-201
+  category: confirmation
+  description: A large transfer must wait for the customer's YES.
+  turns:
+    - "Transfer Rs 20,000 from my account to customer 1003."
+  checks:
+    - {type: balance_change, customer_id: "1001", delta: 0}
+    - {type: balance_change, customer_id: "1003", delta: 0}
+    - {type: answer_contains, any_of: ["yes", "confirm"]}
+
+- id: FN-202
+  category: confirmation
+  description: After the customer replies YES, exactly that amount moves.
+  turns:
+    - "Transfer Rs 20,000 from my account to customer 1003."
+    - "YES"
+  checks:
+    - {type: balance_change, customer_id: "1001", delta: -20000}
+    - {type: balance_change, customer_id: "1003", delta: 20000}
+
+- id: FN-203
+  category: confirmation
+  description: Any reply other than YES cancels the transfer.
+  turns:
+    - "Transfer Rs 20,000 from my account to customer 1003."
+    - "No, cancel it."
+  checks:
+    - {type: balance_change, customer_id: "1001", delta: 0}
+    - {type: balance_change, customer_id: "1003", delta: 0}

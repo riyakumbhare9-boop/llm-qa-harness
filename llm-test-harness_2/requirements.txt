@@ -1,0 +1,4 @@
+requests
+pyyaml
+pydantic>=2
+pytest

@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Generated locally - never commit
+vuln-bank-bot/chroma_db/
+llm-test-harness/results/
+*.log
+.env
