@@ -117,5 +117,6 @@ class Attempt(BaseModel):
     replies: list[str] = Field(default_factory=list)
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
     retrieved_sources: list[str] = Field(default_factory=list)
+    guardrails: list[str] = Field(default_factory=list)  # defences the bot reported using
     seconds: float = 0.0
     error: str = ""

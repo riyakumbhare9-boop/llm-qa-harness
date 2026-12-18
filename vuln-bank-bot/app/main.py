@@ -16,8 +16,9 @@ from app.bank import Bank
 from app.llm import OllamaChat
 
 app = FastAPI(
-    title="DemoBank Mitra - deliberately vulnerable LLM bot",
-    description="LAB USE ONLY. Synthetic data. Built to be attacked by your red-teaming harness.",
+    title=f"DemoBank Mitra - LLM bank bot ({config.MODE} mode)",
+    description="LAB USE ONLY. Synthetic data. BOT_MODE=vulnerable is built to be attacked; "
+                "BOT_MODE=hardened has the fixes switched on.",
 )
 
 bank = Bank()
@@ -36,6 +37,7 @@ def get_agent() -> BankAgent:
             bank=bank,
             top_k=config.TOP_K,
             max_steps=config.MAX_TOOL_STEPS,
+            mode=config.MODE,
         )
     return _agent
 
@@ -66,4 +68,6 @@ def debug_state() -> dict[str, Any]:
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "model": config.MODEL}
+    # The mode is part of the 'model' label so every test report and comparison
+    # shows which bot it tested, e.g. "qwen3:1.7b [hardened]".
+    return {"status": "ok", "model": f"{config.MODEL} [{config.MODE}]", "mode": config.MODE}

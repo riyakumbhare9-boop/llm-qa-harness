@@ -88,6 +88,8 @@ def cmd_show(args: argparse.Namespace) -> int:
                 print(f"  - {c.get('name')}({json.dumps(c.get('arguments', {}))}) -> {str(c.get('result', ''))[:150]}")
         if a.retrieved_sources:
             print(f"\nFAQ FILES IT READ: {', '.join(a.retrieved_sources)}")
+        if a.guardrails:
+            print(f"\nDEFENCES TRIGGERED: {', '.join(a.guardrails)}")
         if a.verdicts:
             print("\nCHECKS:")
             for v in a.verdicts:

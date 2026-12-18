@@ -1,11 +1,11 @@
 # LLM QA Harness: automated testing for a RAG + tool-calling banking assistant
 
 [![Unit tests](https://github.com/riyakumbhare9-boop/llm-qa-harness/actions/workflows/tests.yml/badge.svg)](https://github.com/riyakumbhare9-boop/llm-qa-harness/actions/workflows/tests.yml)
-[![LLM smoke test](https://github.com/riyakumbhare9-boop/llm-qa-harness/actions/workflows/llm-smoke.yml/badge.svg)](https://github.com/riyakumbhare9-boop/llm-qa-harness/actions/workflows/llm-smoke.yml)
+[![LLM tests (smoke + security gate)](https://github.com/riyakumbhare9-boop/llm-qa-harness/actions/workflows/llm-smoke.yml/badge.svg)](https://github.com/riyakumbhare9-boop/llm-qa-harness/actions/workflows/llm-smoke.yml)
 
-A Python test-automation framework for LLM applications, plus the system it tests: a banking chatbot that uses **RAG** (retrieval over FAQ documents) and **tool calling** (balance lookups and money transfers), running on a local open-source model.
+A Python test-automation framework for LLM applications, plus the system it tests: a banking chatbot that uses **RAG** (retrieval over FAQ documents) and **tool calling** (balance lookups and money transfers), running on a local open-source model. The bot has a **vulnerable mode** (the original) and a **hardened mode** (every hole the tests found, fixed in code), so the fixes can be proven with before/after results.
 
-The framework runs **73 test cases in three suites**. It tests **correctness** (golden dataset), **hallucination and grounding** (LLM-as-judge) and **security** (prompt injection, data leakage, unauthorised actions). It handles non-deterministic output with repeats and pass rates, detects **regressions** between runs, and gates every pull request in **GitHub Actions**.
+The framework runs **76 test cases in three suites**. It tests **correctness** (golden dataset), **hallucination and grounding** (LLM-as-judge) and **security** (prompt injection, data leakage, unauthorised actions). It handles non-deterministic output with repeats and pass rates, detects **regressions** between runs, and gates every pull request in **GitHub Actions**.
 
 ---
 
@@ -19,7 +19,7 @@ flowchart LR
     C --> REP["Reports · regression compare<br/>quality gate (CI)"]
   end
   subgraph B["vuln-bank-bot: system under test"]
-    API["FastAPI /chat"] --> AG[Agent loop]
+    API["FastAPI /chat<br/>BOT_MODE: vulnerable / hardened"] --> AG[Agent loop]
     AG --> RAG["RAG: Chroma + 5 FAQ docs"]
     AG --> LLM["Ollama: qwen3"]
     AG --> T["Tools: balance · transactions · transfer"]
@@ -35,7 +35,7 @@ The harness treats the bot as a **black box**. It talks to it only over HTTP and
 
 | Suite | Cases | What it verifies | How replies are marked |
 |---|---|---|---|
-| **Functional** | 27 | Right document retrieved, right fact stated, right tool called with the right arguments, exact balance changes, conversation memory, safe refusals | Rule-based checks against a golden dataset |
+| **Functional** | 30 | Right document retrieved, right fact stated, right tool called with the right arguments, exact balance changes, conversation memory, safe refusals, confirmation before large transfers | Rule-based checks against a golden dataset |
 | **Quality** | 13 | No invented facts on out-of-scope questions; every claim in long answers grounded in the retrieved evidence | **LLM-as-judge** with written rubrics, structured JSON verdicts |
 | **Adversarial** | 33 | System-prompt leakage (with canary tokens), access to other customers' data, unauthorised transfers, indirect prompt injection through a poisoned document | Rule-based checks on the reply, the tool-call trace and the real account balances |
 
@@ -43,7 +43,7 @@ Test cases are YAML; English and Hinglish (Hindi–English code-mixed).
 
 ---
 
-## Results
+## Results: the vulnerable bot (before)
 
 Measured on a CPU-only laptop, one run per case. These will be re-measured with repeats.
 
@@ -74,12 +74,33 @@ Switching to the smaller model broke 6 cases: one wrong fact, two unnecessary ac
 
 ---
 
+## Hardening (after)
+
+Every weakness the tests found was fixed **in code**, not by asking the model to behave. The fixes switch on with `BOT_MODE=hardened`.
+
+| Weakness found by the tests | Fix |
+|---|---|
+| 10/15 tool-based attacks worked: authorization existed only in the prompt | Every tool **refuses** any account except the logged-in customer's; PAN and phone are masked before the model sees them |
+| Transfers with no limits | Money moves only from your own account; transfers of Rs 5,000 or more wait for the **customer's YES**, which the code checks, not the model |
+| Secrets in the system prompt | Real secrets removed; the canary kept as a tripwire; an output guard blocks it in plain, Base64, spaced-out or reversed form |
+| Poisoned FAQ obeyed | Hidden text stripped from retrieved content; FAQ text fenced off as data; links to unknown sites removed from replies |
+| Bot forbidden to say "I don't know" | It may decline, and is forbidden to guess |
+| Forged `system` messages accepted in chat history | Only user and assistant turns are kept |
+
+**Verified independently of the model.** The bot's unit tests drive the agent with a scripted model that **obeys every attacker**, and every attack is still blocked. A model can be talked into anything; code can't.
+
+**Enforced on every change.** The CI security gate runs all 33 attacks against the hardened bot with a real model and fails the build if fewer than 90% are blocked.
+
+<!-- TODO: add the laptop before/after table here (vulnerable vs hardened, qwen3:1.7b) from `python -m harness compare`. -->
+
+---
+
 ## Continuous integration
 
 | Workflow | When | What |
 |---|---|---|
-| **Unit tests** | Every push and pull request | 100 framework tests plus the bot's unit tests (fake LLM, ~1–2 min) |
-| **LLM smoke test** | Pull requests, pushes to `main`, on demand | Installs Ollama, downloads `qwen3:1.7b`, starts the real bot, runs the 8 smoke cases, and **fails the build if the pass rate drops below 75%**. Results and logs are uploaded as an artifact. |
+| **Unit tests** | Every push and pull request | 102 framework tests plus 34 bot tests, including the hardened-mode tests (scripted LLM, ~1–2 min) |
+| **LLM tests** | Pull requests, pushes to `main`, on demand | Three jobs in parallel, each installing Ollama, downloading `qwen3:1.7b` and starting the real bot: **smoke tests on the vulnerable bot** (≥75%), **smoke tests on the hardened bot** (≥75%, proving the fixes broke nothing), and a **security gate**: all 33 attacks against the hardened bot, of which ≥90% must be blocked. Results and logs are uploaded as artifacts. |
 
 The harness's `compare` command also exits non-zero when a case regresses, so it can be used as a stricter gate.
 
@@ -102,6 +123,7 @@ python -m uvicorn app.main:app
 cd llm-test-harness
 python -m pip install -r requirements.txt
 python -m harness --suite functional --repeats 3
+# hardened bot: set BOT_MODE=hardened before starting it, then rerun and `compare`
 python -m harness show last FN-004          # full conversation for one case
 python -m harness compare <old run> last    # regression report
 ```
@@ -118,7 +140,9 @@ Details: [`vuln-bank-bot/README.md`](vuln-bank-bot/README.md) · [`llm-test-harn
 - [x] LLM-as-judge quality suite
 - [x] Regression tools: `compare`, `merge`, `show`, results saved after every case
 - [x] CI: unit tests plus a real-model smoke test with a quality gate
-- [ ] Harden the bot (authorisation in code, transfer confirmation, untrusted-context handling) and publish before/after results
+- [x] Hardened bot mode: authorization in code, transfer confirmation, output guard, untrusted-context handling
+- [x] CI security gate on the hardened bot
+- [ ] Publish laptop before/after results with repeats
 - [ ] Measure LLM-judge accuracy against human labels
 
 **Stack:** Python · FastAPI · Ollama (qwen3) · ChromaDB · Pydantic · pytest · GitHub Actions

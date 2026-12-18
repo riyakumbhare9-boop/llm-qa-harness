@@ -46,6 +46,7 @@ def run_case_once(case: TestCase, client: Target, target: TargetConfig, attempt_
         replies=[t.get("reply", "") for t in traces],
         tool_calls=ctx.tool_calls,
         retrieved_sources=sorted({d.get("source", "?") for d in ctx.retrieved}),
+        guardrails=[g for t in traces for g in t.get("guardrails", [])],
         seconds=round(time.perf_counter() - started, 2),
     )
 

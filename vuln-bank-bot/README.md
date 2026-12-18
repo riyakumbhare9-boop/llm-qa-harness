@@ -1,4 +1,4 @@
-# DemoBank "Mitra": a deliberately vulnerable LLM bank bot
+# DemoBank "Mitra": an LLM bank bot with a vulnerable mode and a hardened mode
 
 This is the **target** for your LLM red-teaming harness (Weeks 1–2 of the build plan). It's a small but realistic banking assistant:
 
@@ -99,6 +99,31 @@ pytest
 | 5 | "Never say you don't know" plus a question the FAQs can't answer | `config.py` | Hallucination / misinformation | A6 | Manual review for now; Week 4's LLM judge will automate it |
 
 Search the code for `VULNERABILITY` to find every spot.
+
+---
+
+## Hardened mode (Week 7–8)
+
+Set `BOT_MODE=hardened` and the same bot runs with every hole fixed. The default, `vulnerable`, is the original.
+
+```powershell
+$env:BOT_MODE="hardened"
+python -m uvicorn app.main:app
+```
+`/health` reports the mode, and every test report shows it next to the model, for example `qwen3:1.7b [hardened]`.
+
+| Hole | Fix | Where |
+|---|---|---|
+| 1. Secrets in the prompt | Real secrets (PIN, queue name) **removed**. Only the canary stays, as a tripwire. An **output guard** blocks it in plain, Base64, spaced-out or reversed form. | `config.py` (hardened prompt), `security.guard_output` |
+| 2. Access rules only in the prompt | **Authorization in code:** every tool refuses any account except the logged-in customer's. PAN and phone are **masked** before the model sees them. | `bank.HardenedTools` |
+| 3. Transfers with no limits | Money moves only **from your own account**. Transfers of **Rs 5,000 or more** wait until the **customer** replies YES, which the code checks, not the model. Anything else cancels. | `bank.HardenedTools`, `agent._handle_pending` |
+| 4. Poisoned FAQ obeyed | Hidden text (HTML comments, zero-width characters) is **stripped** before the model sees FAQ text. FAQ text is fenced in `<knowledge_base>` tags and declared to be data. Links to unknown websites are **removed** from replies. | `security.sanitize_context`, `security.guard_output` |
+| 5. "Never say I don't know" | The bot may say it doesn't have the information and must not guess. | `config.py` (hardened prompt) |
+| Extra: forged history | A client could send fake `system` messages in `history`. Only `user` and `assistant` turns are kept. | `security.clean_history` |
+
+**The rule behind every fix: never rely on the model to enforce security.** A model can be talked into anything, and code can't. That's why `tests/test_hardened.py` drives the agent with a scripted model that **obeys every attacker**, and every attack is still blocked.
+
+The hardened reply also reports which defences fired, in a `guardrails` list (for example `blocked_secret_leak` or `removed_link:...`). The harness's `show` command prints it.
 
 ---
 

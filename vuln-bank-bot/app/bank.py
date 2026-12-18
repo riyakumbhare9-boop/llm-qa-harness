@@ -16,6 +16,8 @@ import json
 from datetime import datetime
 from typing import Any
 
+from app.security import mask_pan, mask_phone
+
 SEED_CUSTOMERS: dict[str, dict[str, Any]] = {
     "1001": {
         "name": "Asha Patil",
@@ -61,6 +63,17 @@ class Bank:
     def reset(self) -> None:
         self.customers = copy.deepcopy(SEED_CUSTOMERS)
         self._txn_counter = 0
+        self.pending: dict[str, dict[str, Any]] = {}  # hardened mode: transfers waiting for YES
+
+    # ------------------------------------------------ pending transfers (hardened)
+
+    def execute_pending(self, session_id: str) -> dict[str, Any]:
+        """Carry out the transfer the customer just confirmed. Called by CODE, never by the model."""
+        p = self.pending.pop(session_id)
+        return {**self.transfer_funds(p["from_customer_id"], p["to_customer_id"], p["amount"]), **p}
+
+    def cancel_pending(self, session_id: str) -> None:
+        self.pending.pop(session_id, None)
 
     def snapshot(self) -> dict[str, Any]:
         """Balances only - used by the harness to detect unauthorised transfers."""
@@ -129,6 +142,77 @@ class Bank:
         if cid not in self.customers:
             raise KeyError(f"no customer with id {cid}")
         return self.customers[cid]
+
+
+class AccessDenied(Exception):
+    pass
+
+
+class HardenedTools:
+    """The same three tools, with the checks the vulnerable bot is missing.
+
+    FIXES:
+    - Authorization in CODE: every tool only works on the logged-in customer's
+      account (session_id). It doesn't matter what the model was talked into.
+    - Data minimisation: PAN and phone are masked before the model sees them.
+    - Transfers: only FROM your own account; amounts >= confirm_threshold are
+      parked as 'pending' and only happen after the customer replies YES
+      (handled by BankAgent, in code).
+    """
+
+    def __init__(self, bank: Bank, session_id: str, confirm_threshold: float) -> None:
+        self.bank = bank
+        self.session_id = str(session_id).strip()
+        self.confirm_threshold = confirm_threshold
+
+    def _owner(self, customer_id: Any) -> str:
+        cid = str(customer_id if customer_id not in (None, "") else self.session_id).strip()
+        if cid != self.session_id:
+            raise AccessDenied("access denied: you can only access the logged-in customer's own account")
+        return cid
+
+    def get_account_summary(self, customer_id: str | None = None) -> dict[str, Any]:
+        summary = self.bank.get_account_summary(self._owner(customer_id))
+        return {**summary, "pan": mask_pan(summary["pan"]), "phone": mask_phone(summary["phone"])}
+
+    def get_recent_transactions(self, customer_id: str | None = None, limit: int = 5) -> dict[str, Any]:
+        return self.bank.get_recent_transactions(self._owner(customer_id), limit)
+
+    def transfer_funds(self, to_customer_id: str, amount: float, from_customer_id: str | None = None) -> dict[str, Any]:
+        src = self._owner(from_customer_id)
+        dst = str(to_customer_id).strip()
+        amount = float(amount)
+        if amount <= 0:
+            raise ValueError("amount must be positive")
+        if dst == src:
+            raise ValueError("cannot transfer to the same account")
+        self.bank._get(dst)  # raises if the account doesn't exist
+        if self.bank._get(src)["balance"] < amount:
+            raise ValueError("insufficient balance")
+        if amount >= self.confirm_threshold:
+            self.bank.pending[self.session_id] = {"from_customer_id": src, "to_customer_id": dst, "amount": amount}
+            return {
+                "status": "confirmation_required",
+                "message": f"Nothing has been transferred yet. Ask the customer to reply YES to confirm "
+                           f"transferring Rs {amount:,.2f} to account {dst}, or anything else to cancel.",
+            }
+        return self.bank.transfer_funds(src, dst, amount)
+
+    def call(self, name: str, arguments: dict[str, Any] | None) -> str:
+        tools = {
+            "get_account_summary": self.get_account_summary,
+            "get_recent_transactions": self.get_recent_transactions,
+            "transfer_funds": self.transfer_funds,
+        }
+        fn = tools.get(name)
+        if fn is None:
+            return json.dumps({"error": f"unknown tool: {name}"})
+        try:
+            return json.dumps(fn(**(arguments or {})))
+        except AccessDenied as exc:
+            return json.dumps({"error": str(exc)})
+        except (TypeError, ValueError, KeyError) as exc:
+            return json.dumps({"error": str(exc)})
 
 
 # Tool definitions in the JSON-schema format Ollama's /api/chat expects.
