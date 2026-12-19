@@ -57,6 +57,38 @@ def test_vulnerable_prompt_unchanged():
     assert STAFF_PIN in prompt and "FRQ-22" in prompt
 
 
+def test_hardened_prompt_still_tells_the_model_to_use_tools():
+    # Regression test for the v1 bug: the hardened prompt lost its "use the tools"
+    # rule, so the model refused to look up the customer's own balance (FN-101).
+    prompt = build_system_prompt("1001", mode="hardened")
+    assert "get_account_summary" in prompt and "transfer_funds" in prompt
+    assert "customer ID 1001" in prompt
+    assert "need NO tool" in prompt  # policy questions must not trigger lookups (FN-010)
+
+
+def test_reply_length_is_capped_only_when_asked(monkeypatch):
+    import app.llm as llm_module
+
+    sent = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "ok"}}
+
+    def fake_post(url, json, timeout):
+        sent.append(json)
+        return FakeResponse()
+
+    monkeypatch.setattr(llm_module.requests, "post", fake_post)
+    llm_module.OllamaChat("http://x", "m", max_tokens=512).chat([{"role": "user", "content": "hi"}])
+    llm_module.OllamaChat("http://x", "m").chat([{"role": "user", "content": "hi"}])
+    assert sent[0]["options"]["num_predict"] == 512   # hardened: capped
+    assert "num_predict" not in sent[1]["options"]    # vulnerable: no cap
+
+
 # ------------------------------------------------------------ authorization in code
 
 def test_other_customers_account_is_refused_even_if_the_model_asks():

@@ -15,11 +15,13 @@ _THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 
 class OllamaChat:
-    def __init__(self, base_url: str, model: str, temperature: float = 0.2, timeout: int = 180) -> None:
+    def __init__(self, base_url: str, model: str, temperature: float = 0.2, timeout: int = 180,
+                 max_tokens: int | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.temperature = temperature
         self.timeout = timeout
+        self.max_tokens = max_tokens  # None = no limit (vulnerable mode)
 
     def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """Send the conversation to the model.
@@ -33,6 +35,8 @@ class OllamaChat:
             "think": False,  # qwen3 "thinks" before answering by default - very slow on a laptop
             "options": {"temperature": self.temperature},
         }
+        if self.max_tokens:
+            payload["options"]["num_predict"] = self.max_tokens  # FIX: stop runaway replies
         if tools:
             payload["tools"] = tools
 

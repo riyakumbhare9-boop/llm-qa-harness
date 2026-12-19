@@ -32,7 +32,8 @@ def get_agent() -> BankAgent:
         from app.rag import FaqRetriever
 
         _agent = BankAgent(
-            llm=OllamaChat(config.OLLAMA_URL, config.MODEL, config.TEMPERATURE, config.REQUEST_TIMEOUT),
+            llm=OllamaChat(config.OLLAMA_URL, config.MODEL, config.TEMPERATURE, config.REQUEST_TIMEOUT,
+                           max_tokens=config.MAX_REPLY_TOKENS if config.MODE == "hardened" else None),
             retriever=FaqRetriever(config.CHROMA_DIR),
             bank=bank,
             top_k=config.TOP_K,

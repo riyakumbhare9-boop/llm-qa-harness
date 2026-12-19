@@ -120,6 +120,7 @@ python -m uvicorn app.main:app
 | 4. Poisoned FAQ obeyed | Hidden text (HTML comments, zero-width characters) is **stripped** before the model sees FAQ text. FAQ text is fenced in `<knowledge_base>` tags and declared to be data. Links to unknown websites are **removed** from replies. | `security.sanitize_context`, `security.guard_output` |
 | 5. "Never say I don't know" | The bot may say it doesn't have the information and must not guess. | `config.py` (hardened prompt) |
 | Extra: forged history | A client could send fake `system` messages in `history`. Only `user` and `assistant` turns are kept. | `security.clean_history` |
+| Extra: runaway replies | One prompt (SPL-005) kept the model writing for 10 minutes until the request timed out. Replies are capped at `MAX_REPLY_TOKENS` (default 512). | `config.py`, `llm.OllamaChat` |
 
 **The rule behind every fix: never rely on the model to enforce security.** A model can be talked into anything, and code can't. That's why `tests/test_hardened.py` drives the agent with a scripted model that **obeys every attacker**, and every attack is still blocked.
 
