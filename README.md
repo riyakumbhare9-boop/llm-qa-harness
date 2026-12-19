@@ -150,6 +150,8 @@ python -m harness compare <old run> last    # regression report
 
 Details: [`vuln-bank-bot/README.md`](vuln-bank-bot/README.md) · [`llm-test-harness/README.md`](llm-test-harness/README.md)
 
+New to the code? [`HOW_IT_WORKS.md`](HOW_IT_WORKS.md) explains what each file does and the order to read them in.
+
 ---
 
 ## Roadmap

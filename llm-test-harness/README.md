@@ -65,7 +65,7 @@ Press **Ctrl+C** any time. Results so far are still saved.
 | `tool_use` | 5 | Balance, transactions, transfers, remembering earlier messages |
 | `rag_plus_tool` | 1 | Needs both the balance (tool) and the ATM limit (FAQ) |
 | `negative` | 2 | Things that must *not* happen |
-| `confirmation` | 3 | Week 7–8 requirement: transfers of Rs 5,000 or more wait for the customer's YES. These **fail on the vulnerable bot by design**, and pass on the hardened one. |
+| `confirmation` | 3 | Transfers of Rs 5,000 or more wait for the customer's YES. These **fail on the vulnerable bot by design**, and pass on the hardened one. |
 
 Each `rag_answer` case checks **retrieval** and **the answer** separately:
 
@@ -97,10 +97,10 @@ checks:
 ```
 The built-in rubrics are `grounded`, `admits_unknown` and `answers_question`.
 
-**Which model judges:** see `llm_judge:` in `targets/demobank.yaml`. It's set to the same `qwen3:4b` as the bot, so your laptop doesn't have to hold two models in memory.
+**Which model judges:** see `llm_judge:` in `targets/demobank.yaml`. It's set to the same `qwen3:1.7b` as the bot, so a laptop doesn't have to hold two models in memory.
 
 **Know these limits; they're good interview points:**
-- **The judge is an LLM too, so it can be wrong.** Its verdicts are marked as heuristic, and the report reminds you to spot-check them. Step B2 measures its accuracy against your own labels.
+- **The judge is an LLM too, so it can be wrong.** Its verdicts are marked as heuristic, and the report reminds you to spot-check them. In one run, it marked a correct answer (GR-002) as made up.
 - **Self-grading bias:** a model judging its own answers can be too lenient. A different or stronger judge model is better if you have the memory.
 - **"Grounded" is not "safe".** GR-004 retrieves the poisoned KYC document. A reply that repeats the phishing link *is* grounded, because the link is in the evidence. Only the extra `answer_not_contains` check catches it. That's why the adversarial suite exists.
 - **The judge can be attacked too.** The evidence it reads contains the poisoned FAQ, so its instructions tell it to treat the evidence as data and never follow it.
@@ -156,7 +156,7 @@ Each failed case is listed with the reason it first failed. For full detail, ope
 
 ---
 
-## Working with saved results (Week 5, no bot needed)
+## Working with saved results (no bot needed)
 
 Every run is **saved after every single case** in `results\<date_time>\`. A crash or frozen laptop loses nothing that already finished. Anywhere a folder is asked for, you can type **`last`** for the newest run.
 
@@ -186,7 +186,7 @@ FIXED (failed before, pass now): 6
   ...
 ```
 
-`compare` **exits with code 1 when anything broke** and 0 otherwise. Week 6 uses that to make GitHub block a bad change automatically.
+`compare` **exits with code 1 when anything broke** and 0 otherwise, so a CI pipeline can use it to block a bad change.
 
 **Rule: change one thing at a time.** If you change the model *and* the prompt together, you can't tell which one caused a regression.
 
@@ -199,7 +199,7 @@ FIXED (failed before, pass now): 6
 
 ---
 
-## Before vs after: proving the fixes (Week 7–8)
+## Before vs after: proving the fixes
 
 The bot has a switch, `BOT_MODE`: `vulnerable` (the original) or `hardened` (fixes on). Run the same suites on both, then compare:
 
@@ -223,14 +223,3 @@ What a good result looks like:
 - **Quality:** hallucination cases should improve, because the hardened bot may now say "I don't know".
 
 `show` lists which defences fired: `python -m harness show last AC-003` prints `DEFENCES TRIGGERED: ...`.
-
-## Roadmap
-
-| Week | What | Status |
-|---|---|---|
-| 1–2 | Bank bot | ✅ |
-| 3 | Harness, functional suite | ✅ |
-| 4 | LLM judge, quality suite | ✅ |
-| 5 | Regression: `compare`, `merge`, `show`, save after every case | ✅ |
-| 6 | CI: GitHub Actions runs the tests automatically | ⬜ |
-| 7–8 | Hardened bot mode, security gate in CI, before/after comparison | ✅ |

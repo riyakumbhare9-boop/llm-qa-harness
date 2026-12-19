@@ -10,3 +10,6 @@ vuln-bank-bot/chroma_db/
 llm-test-harness/results/
 *.log
 .env
+
+# Editor settings (local only)
+.vscode/
