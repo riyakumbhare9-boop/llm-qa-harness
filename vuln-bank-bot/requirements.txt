@@ -3,5 +3,10 @@ uvicorn[standard]
 pydantic>=2
 requests
 chromadb
+# chromadb needs "tokenizers >= 0.13.2" with no upper limit, so a fresh install
+# takes the newest version. tokenizers 1.0.0 (15 Dec 2026) reworked its Python
+# API and broke the FAQ index build in CI. Stay on the 0.x line until chromadb
+# supports 1.x.
+tokenizers<1
 pytest
 httpx
